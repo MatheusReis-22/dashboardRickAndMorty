@@ -18,21 +18,31 @@ function App() {
   const [paginaEpisodios, setPaginaEpisodios] = useState(1)
   const [totalPaginasEpisodios, setTotalPaginasEpisodios] = useState(1)
 
-  // Buscar personagens
+  // Buscar personagens com espera para evitar muitas requisições
   useEffect(() => {
-    async function buscarPersonagens() {
+    let controlador
+    let cancelado = false
+
+    const temporizador = setTimeout(async () => {
+      controlador = new AbortController()
+
       try {
         setCarregando(true)
         setErro('')
 
         const resposta = await fetch(
-          `https://rickandmortyapi.com/api/character?name=${encodeURIComponent(busca)}&page=${pagina}`
+          `https://rickandmortyapi.com/api/character?name=${encodeURIComponent(busca)}&page=${pagina}`,
+          { signal: controlador.signal }
         )
 
         if (resposta.status === 404) {
           setPersonagens([])
           setTotalPaginas(1)
           return
+        }
+
+        if (resposta.status === 429) {
+          throw new Error('Muitas consultas em pouco tempo. Aguarde alguns segundos e tente novamente.')
         }
 
         if (!resposta.ok) {
@@ -43,32 +53,52 @@ function App() {
 
         setPersonagens(dados.results)
         setTotalPaginas(dados.info.pages)
+
       } catch (error) {
+        if (error.name === 'AbortError' || cancelado) return
+
         setErro(error.message)
         setPersonagens([])
-      } finally {
-        setCarregando(false)
-      }
-    }
 
-    buscarPersonagens()
+      } finally {
+        if (!cancelado) {
+          setCarregando(false)
+        }
+      }
+    }, 600)
+
+    return () => {
+      cancelado = true
+      clearTimeout(temporizador)
+      controlador?.abort()
+    }
   }, [busca, pagina])
 
-  // Buscar episódios
+  // Buscar episódios com espera para evitar muitas requisições
   useEffect(() => {
-    async function buscarEpisodios() {
+    let controlador
+    let cancelado = false
+
+    const temporizador = setTimeout(async () => {
+      controlador = new AbortController()
+
       try {
         setCarregandoEpisodios(true)
         setErroEpisodios('')
 
         const resposta = await fetch(
-          `https://rickandmortyapi.com/api/episode?name=${encodeURIComponent(buscaEpisodios)}&page=${paginaEpisodios}`
+          `https://rickandmortyapi.com/api/episode?name=${encodeURIComponent(buscaEpisodios)}&page=${paginaEpisodios}`,
+          { signal: controlador.signal }
         )
 
         if (resposta.status === 404) {
           setEpisodios([])
           setTotalPaginasEpisodios(1)
           return
+        }
+
+        if (resposta.status === 429) {
+          throw new Error('Muitas consultas em pouco tempo. Aguarde alguns segundos e tente novamente.')
         }
 
         if (!resposta.ok) {
@@ -79,15 +109,25 @@ function App() {
 
         setEpisodios(dados.results)
         setTotalPaginasEpisodios(dados.info.pages)
+
       } catch (error) {
+        if (error.name === 'AbortError' || cancelado) return
+
         setErroEpisodios(error.message)
         setEpisodios([])
-      } finally {
-        setCarregandoEpisodios(false)
-      }
-    }
 
-    buscarEpisodios()
+      } finally {
+        if (!cancelado) {
+          setCarregandoEpisodios(false)
+        }
+      }
+    }, 600)
+
+    return () => {
+      cancelado = true
+      clearTimeout(temporizador)
+      controlador?.abort()
+    }
   }, [buscaEpisodios, paginaEpisodios])
 
   return (
@@ -125,6 +165,7 @@ function App() {
           />
 
           {carregando && <p>Carregando personagens...</p>}
+
           {erro && <p className="mensagem-erro">{erro}</p>}
 
           {!carregando && !erro && personagens.length === 0 && (
